@@ -2,6 +2,30 @@
 
 A beginner-friendly Python/Streamlit data portfolio project exploring overseas migration from Nepal and the economic context of remittances.
 
+
+## 🌐 Live Dashboard
+
+[Explore Nepal Migration Dashboard](https://nepal-migration-dashboard-txem5tvhve9z4rvpbjfj9e.streamlit.app)
+
+## Project Features
+
+- Interactive map of Nepal's 77 districts
+- District-level migration-related household percentages
+- Rankings of the top 15 districts
+- Comparisons across all seven provinces
+- Historical remittance trends (1993–2025)
+- Interactive filters and downloadable datasets
+
+## Key Findings
+
+- Approximately 23.36% of Nepalese households
+  had at least one member abroad in the 2021 census.
+- Arghakhanchi had the highest district household
+  proportion, approximately 42.03%.
+- Lumbini accounted for four of the ten districts
+  with the highest proportions.
+
+
 ## Quick start
 
 1. Create a Python virtual environment: `python -m venv .venv`.
