@@ -6,18 +6,30 @@ import plotly.express as px
 import streamlit as st
 
 from nepal_geo_data import get_geojson
+from portfolio_theme import (
+    apply_portfolio_theme,
+    render_hero,
+    render_sidebar,
+    render_footer,
+)
 
 ROOT = Path(__file__).resolve().parent
 REMITTANCES_CSV = ROOT / "data" / "processed" / "nepal_remittances_pct_gdp.csv"
 DISTRICTS_CSV = ROOT / "data" / "processed" / "district_migration_2021.csv"
 
 st.set_page_config(page_title="Nepal Migration Explorer", page_icon="🇳🇵", layout="wide")
-st.title("🇳🇵 Beyond Borders: Nepal Migration Explorer")
-st.caption("A reproducible Python portfolio project using Nepal's 2021 census and World Bank indicators")
+apply_portfolio_theme()
+render_hero()
+render_sidebar()
 
-col1, col2 = st.columns(2)
+col1, col2, col3 = st.columns(3)
 col1.metric("People absent abroad (2021 census)", "2,190,592")
 col2.metric("Households with someone abroad (2021)", "1,555,961")
+col3.metric(
+    "Share of households with someone abroad",
+    f"{1_555_961 / 6_660_841 * 100:.2f}%",
+    help="National total: 1,555,961 / 6,660,841 households (2021 census)",
+)
 st.caption("Census source: National Statistics Office, Nepal (NPHC 2021). These are counts in the census reference period, not annual migration flows.")
 
 tab1, tab2, tab3 = st.tabs(["📈 Remittance trends", "🗺️ District explorer", "📚 Sources & methods"])
@@ -727,3 +739,5 @@ with tab3:
     - Remittances = money received, not a migrant count.
     - Migration cannot be inferred to *cause* remittance trends or other economic changes from these descriptive comparisons alone.
     """)
+
+render_footer()
