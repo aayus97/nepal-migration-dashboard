@@ -1,84 +1,59 @@
-# 🇳🇵 Beyond Borders — Nepal Migration Explorer
+# Beyond Borders
 
-A beginner-friendly Python/Streamlit data portfolio project exploring overseas migration from Nepal and the economic context of remittances.
+**Household absence abroad in Nepal’s 77 districts** · 2021 census · Annual remittances, 1993–2025
 
+[Live Streamlit dashboard](https://nepal-migration-dashboard-txem5tvhve9z4rvpbjfj9e.streamlit.app) · [Architecture](docs/architecture.md) · [Data dictionary](data/README.md) · [Contributor guide](CONTRIBUTING.md)
 
-## 🌐 Live Dashboard
+In Nepal’s 2021 household Table 17, 1,555,961 of 6,660,841 households reported at least one member absent abroad (23.36%). The dashboard shows how this share varies across districts and provinces, alongside literacy, age composition and national remittances. The live deployment can differ from this branch.
 
-[Explore Nepal Migration Dashboard](https://nepal-migration-dashboard-txem5tvhve9z4rvpbjfj9e.streamlit.app)
+## Run the dashboard
 
-## Project Features
+Use the repository root. The dashboard reads a bundled snapshot. No census download, warehouse or API key is required. Map background tiles may require connectivity.
 
-- Interactive map of Nepal's 77 districts
-- District-level migration-related household percentages
-- Rankings of the top 15 districts
-- Comparisons across all seven provinces
-- Historical remittance trends (1993–2025)
-- Interactive filters and downloadable datasets
+```sh
+python3.14 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt -c constraints-app.txt
+.venv/bin/python -m streamlit run app.py
+```
 
-## Key Findings
+Choose Gandaki in **District explorer**. Its 11 districts should give 31.42% while Nepal stays at 23.36%. Check the release fingerprint under **Sources & methods**.
 
-- Approximately 23.36% of Nepalese households
-  had at least one member abroad in the 2021 census.
-- Arghakhanchi had the highest district household
-  proportion, approximately 42.03%.
-- Lumbini accounted for four of the ten districts
-  with the highest proportions.
+## Rebuild the research project
 
+Use macOS or Linux, Make, Python 3.14 and Python 3.12. The Gold publisher uses a symbolic link. The first command installs dependencies and fetches four NSO CSVs directly from Nepal’s census portal. Their SHA-256 fingerprints must match the source registry. With existing environments, run `make sources` once before `make verify`. Verified local copies work offline.
 
-## Quick start
+```sh
+make setup
+make verify
+```
 
-1. Create a Python virtual environment: `python -m venv .venv`.
-2. Activate it: macOS/Linux `source .venv/bin/activate`, Windows PowerShell `.venv\Scripts\Activate.ps1`.
-3. Install dependencies: `pip install -r requirements.txt`.
-4. Download the World Bank time series: `python scripts/fetch_remittances.py`.
-5. Run the dashboard: `streamlit run app.py`.
-6. Open the localhost URL printed by Streamlit.
+Verification checks the source tables, rebuilds DuckDB and dbt, compares four bundled files byte for byte, exercises an intentional rejection, regenerates the four research reports and runs the Python tests. It does not refresh external sources, edit the tracked snapshot or deploy the app. A deliberate one-household error in a temporary copy should trigger a dbt failure followed by a PASS message.
 
-> The first dataset download requires an internet connection. Once downloaded, `data/processed/nepal_remittances_pct_gdp.csv` is read locally and should be committed to GitHub with an appropriate source citation. Data refreshes require rerunning the downloader and committing the new CSV.
+| Task | Command |
+| --- | --- |
+| Start Streamlit | `make app` |
+| Check census and remittances | `make baseline` |
+| Rebuild through DuckDB or dbt | `make silver` or `make gold` |
+| Check a fresh Gold release against the bundle | `make check-snapshot` |
+| Run Python tests only | `make test` |
+| Generate reports from the currently available Gold release | `make research` |
+| Intentionally refresh the tracked bundle after review | `make snapshot` |
 
-## What is already built?
+## Read the research
 
-- Official 2021 national headline census counts, with source attribution.
-- Remittances-to-GDP trend chart with interactive year range.
-- District-level explorer that activates once you add the processed census CSV.
-- Source and methodology notes.
+Run `make research` before opening the notebooks. Generated reports remain local. Open each output directory’s index.html in a browser.
 
-## Next analysis milestone
+| Question | Notebook | Output under research/ |
+| --- | --- | --- |
+| How do literacy and household absence vary together? | [District analysis](notebooks/01_district_eda.ipynb) | results/ |
+| Do neighboring districts resemble each other? | [Spatial statistics](notebooks/02_spatial_statistics.ipynb) | spatial_results/ |
+| Where does geographic dependence enter a model? | [Spatial econometrics](notebooks/03_spatial_econometrics.ipynb) | econometric_results/ |
+| How well do predictions transfer to other provinces? | [Spatial validation](notebooks/04_spatial_validation.ipynb) | cv_results/ |
 
-Download from the [Nepal NSO census portal](https://censusresults.nsonepal.gov.np/downloads/census-dataset):
-- Household migration data: **Table 17**, households with at least one absentee abroad.
-- Total household counts from the relevant census household table (consistent district geography).
+The spatial error model’s mean absolute error rose from 3.67 percentage points for scattered holdouts to 6.03 for whole provinces and 8.44 when their neighbors were withheld too. In the buffered comparison a training mean scored 8.04. These are internal tests on one census. They cannot establish individual migration behavior, causal effects or future accuracy.
 
-Clean them in a notebook or in `scripts/`, and save `data/processed/district_migration_2021.csv` with columns:
+## Sources and study guide
 
-- `district`
-- `province`
-- `total_households`
-- `households_with_absentee_abroad`
+The [Nepal National Statistics Office census portal](https://censusresults.nsonepal.gov.np/downloads/census-dataset) provides the household and individual tables. The [World Bank remittance indicator](https://data.worldbank.org/indicator/BX.TRF.PWKR.DT.GD.ZS?locations=NP) measures annual personal remittances as a share of GDP. District shapes come from [nepal-geo-data](https://github.com/bedbyaspokhrel/nepal-geo-data). See [data definitions and coverage limits](data/README.md).
 
-**Validation before adding:** ensure a single row per district, consistent geography, and a household absentee count no greater than total households. Do not fabricate missing district values.
-
-## Data sources
-
-- National Statistics Office Nepal, *National Population and Housing Census 2021*: https://censusresults.nsonepal.gov.np/downloads/census-dataset
-- National report: https://censusresults.nsonepal.gov.np/downloads/national?type=data
-- World Bank, *Personal remittances received (% of GDP)* indicator BX.TRF.PWKR.DT.GD.ZS: https://data.worldbank.org/indicator/BX.TRF.PWKR.DT.GD.ZS?locations=NP
-
-## Limitations
-
-A person absent abroad in the census is a snapshot, labour approvals are administrative events, and remittances are monetary flows. Do not use these as interchangeable migrant counts. Descriptive associations do not establish causation.
-
-## Deployment
-
-Push this folder to a public GitHub repository. At https://share.streamlit.io choose **Create app → Yup, I have an app**, select the GitHub repo and the main branch, enter `app.py`, and deploy. It will receive a public `streamlit.app` URL.
-
-## Portfolio checklist
-
-- [ ] Source CSV downloaded and chart verified locally
-- [ ] GitHub repo published with this README
-- [ ] Live Streamlit URL included in the repo description
-- [ ] Clean census district CSV and district rankings added
-- [ ] District-level validation against NSO totals
-- [ ] Geospatial choropleth and demographic analysis
-- [ ] Screenshots, findings, limitations, and data dictionary in README
+Follow the [thirteen lessons](docs/README.md) from verifying one census percentage through reviewing a pull request and its CI checks.

@@ -1,0 +1,48 @@
+version: 2
+sources:
+  - name: silver
+    database: silver
+    schema: main
+    tables:
+      - name: fact_absence_2021
+      - name: dim_district_2021
+      - name: population_2021
+      - name: age_2021
+      - name: literacy_2021
+      - name: attainment_2021
+models:
+  - name: stg_census_2021_absence
+    description: One Table 17 count record per district in 2021.
+    columns:
+      - name: district_code
+        data_tests: [unique, not_null]
+  - name: dim_geography
+    description: Census names and distinct dashboard map keys for the 2021 boundaries.
+    columns:
+      - name: district_code
+        data_tests: [unique, not_null]
+      - name: map_key
+        data_tests: [unique, not_null]
+      - name: province
+        data_tests: [not_null]
+  - name: mart_district_absence_2021
+    description: Household absence and within-province rank by district. Rank 1 includes ties.
+    columns:
+      - name: district_code
+        data_tests: [unique, not_null]
+      - name: gap_vs_nepal_pp
+        description: District percentage minus the household-weighted national percentage.
+        data_tests: [not_null]
+  - name: mart_province_absence_2021
+    description: Seven provinces with rates calculated from pooled household counts.
+    columns:
+      - name: province
+        data_tests: [unique, not_null]
+  - name: mart_district_context_2021
+    description: One row per 2021 district, with separate household and person denominators.
+    columns:
+      - name: district_code
+        data_tests: [unique, not_null]
+      - name: literacy_pct
+        description: Read and write as a percentage of everyone aged five or older, including unstated.
+        data_tests: [not_null]

@@ -1,0 +1,42 @@
+{
+  "individual_sources": {
+    "Indv01": {
+      "filename": "Indv01_PopulationBySex.csv",
+      "reference_year": 2021,
+      "url": "https://censusresults.nsonepal.gov.np/files/longform-dataset/Indv01_PopulationBySex.csv",
+      "acquired_at_utc": "2027-01-02T04:33:42Z",
+      "sha256": "4639cc12343c4c75e02ff467acc2e0d660dcbe25105e5891c6639b25864fc181",
+      "rows": 915
+    },
+    "Indv04": {
+      "filename": "Indv04_PopulationByFiveYear.csv",
+      "reference_year": 2021,
+      "url": "https://censusresults.nsonepal.gov.np/files/longform-dataset/Indv04_PopulationByFiveYear.csv",
+      "acquired_at_utc": "2027-01-02T04:33:43Z",
+      "sha256": "8f5accdba2f1038f1499c219a694e0591c3e07e676da2dc20df96cfb8aecbae2",
+      "rows": 19215
+    },
+    "Indv17": {
+      "filename": "Indv17_PopulationByLiteracyStatus.csv",
+      "reference_year": 2021,
+      "url": "https://censusresults.nsonepal.gov.np/files/longform-dataset/Indv17_PopulationByLiteracyStatus.csv",
+      "acquired_at_utc": "2027-01-02T04:33:46Z",
+      "sha256": "4c51f587e20efb3c0b6123420449268fe88562820a80ac5524a6b287acbf577a",
+      "rows": 68625
+    },
+    "Indv18": {
+      "filename": "Indv18_PopulationByEduLevel.csv",
+      "reference_year": 2021,
+      "url": "https://censusresults.nsonepal.gov.np/files/longform-dataset/Indv18_PopulationByEduLevel.csv",
+      "acquired_at_utc": "2027-01-02T04:33:51Z",
+      "sha256": "4077e5556f18572c6cdfe1cb5b3e5cfa716fa69eb7079c92b684c7e5f54873e7",
+      "rows": 68625
+    }
+  },
+  "table17_sha256": "8d31bb1b638b1324de23ea177d7158d6f24ded85fcdcbd0306de25a411632ac2",
+  "files": {
+    "district_analysis_2021.csv": "5d0d9d67a25ccde682591b082a49dc470bf062925fea8351161392748e13fa92",
+    "district_migration_2021.csv": "27fcf42a189c70a01a4abd2e0fe042b6a56c9608fa9d6d722b85a55eb323ce64",
+    "province_absence_2021.csv": "d5d4c480f43fea30c9e9dc316bf5385dfe85c405250909f35153db8dfa8c94b4"
+  }
+}

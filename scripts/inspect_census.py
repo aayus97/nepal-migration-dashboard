@@ -5,10 +5,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 DATA_DIR = ROOT / "data" / "raw"
 
-files = [
-    "census_table17_absent_households.csv",
-    "census_individual_table01_population.csv"
-]
+# The legacy individual_table01 file actually contains housing ownership.
+files = ["census_table17_absent_households.csv",
+         *sorted(path.name for path in DATA_DIR.glob("Indv*.csv"))]
 
 for filename in files:
     path = DATA_DIR / filename

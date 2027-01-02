@@ -121,13 +121,15 @@ national = df.loc[
 for column, national_column in [
     ("total_households", "TotHhld"),
     ("households_with_absentee_abroad", "absntHhld"),
-    ("people_abroad", "total")
+    ("people_abroad", "total"),
+    ("male_abroad", "male"),
+    ("female_abroad", "female")
 ]:
     actual = districts[column].sum()
     expected = national[national_column]
     if actual != expected:
-        print(
-            f"WARNING: {column} sum {actual} "
+        raise ValueError(
+            f"{column} sum {actual} "
             f"does not match national total {expected}"
         )
 

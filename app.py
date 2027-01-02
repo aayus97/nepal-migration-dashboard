@@ -1,5 +1,10 @@
 """Nepal Migration Explorer: portfolio dashboard starter."""
 from pathlib import Path
+from collections import Counter
+import re
+
+from dashboard_gold import load_gold
+from census_panel import render_context
 
 import pandas as pd
 import plotly.express as px
@@ -15,24 +20,28 @@ from portfolio_theme import (
 
 ROOT = Path(__file__).resolve().parent
 REMITTANCES_CSV = ROOT / "data" / "processed" / "nepal_remittances_pct_gdp.csv"
-DISTRICTS_CSV = ROOT / "data" / "processed" / "district_migration_2021.csv"
-
 st.set_page_config(page_title="Nepal Migration Explorer", page_icon="🇳🇵", layout="wide")
 apply_portfolio_theme()
 render_hero()
 render_sidebar()
 
-col1, col2, col3 = st.columns(3)
-col1.metric("People absent abroad (2021 census)", "2,190,592")
-col2.metric("Households with someone abroad (2021)", "1,555,961")
-col3.metric(
-    "Share of households with someone abroad",
-    f"{1_555_961 / 6_660_841 * 100:.2f}%",
-    help="National total: 1,555,961 / 6,660,841 households (2021 census)",
-)
-st.caption("Census source: National Statistics Office, Nepal (NPHC 2021). These are counts in the census reference period, not annual migration flows.")
+try:
+    districts, provinces, manifest, release_id, local = load_gold()
+except (OSError, ValueError, RuntimeError):
+    districts = None
+    st.error("Census data could not be verified. Restore the Gold snapshot or rerun the Gold build.")
+else:
+    households = int(provinces.total_households.sum())
+    reporting = int(provinces.households_with_absentee_abroad.sum())
+    national_rate = 100 * reporting / households
+    col1, col2, col3 = st.columns(3)
+    col1.metric("People absent abroad (2021 census)", f"{provinces.people_abroad.sum():,}")
+    col2.metric("Households with someone abroad (2021)", f"{reporting:,}")
+    col3.metric("Share of households with someone abroad", f"{national_rate:.2f}%",
+                help=f"{reporting:,} of {households:,} households in the 2021 census")
+    st.caption("Nepal National Statistics Office · 2021 census · Household absence is measured at the census reference date.")
 
-tab1, tab2, tab3 = st.tabs(["📈 Remittance trends", "🗺️ District explorer", "📚 Sources & methods"])
+tab1, tab2, context_tab, tab3 = st.tabs(["📈 Remittance trends", "🗺️ District explorer", "Education & demographics", "📚 Sources & methods"])
 
 with tab1:
     st.subheader("Personal remittances received (% of GDP)")
@@ -141,593 +150,459 @@ with tab1:
                     )
 
 
-# with tab2:
-#     st.subheader("Households with someone abroad, by district")
-#     st.write("This module is your Week 2 goal. Prepare a district-level census CSV and the explorer will become active.")
-#     if not DISTRICTS_CSV.exists():
-#         st.info("Create `data/processed/district_migration_2021.csv` with columns: `district`, `province`, `total_households`, `households_with_absentee_abroad`.")
-#     else:
-#         df = pd.read_csv(DISTRICTS_CSV)
-#         required = {"district", "province", "total_households", "households_with_absentee_abroad"}
-#         if not required.issubset(df.columns):
-#             st.error(f"Missing required CSV columns: {sorted(required - set(df.columns))}")
-#         else:
-#             df = df.copy()
-#             for c in ("total_households", "households_with_absentee_abroad"):
-#                 df[c] = pd.to_numeric(df[c], errors="coerce")
-#             df = df[df.total_households > 0].copy()
-#             df["household_rate_pct"] = 100 * df.households_with_absentee_abroad / df.total_households
-#             province = st.selectbox("Choose a province", ["All"] + sorted(df.province.dropna().unique().tolist()))
-#             if province != "All":
-#                 df = df[df.province == province]
-#             top = df.nlargest(15, "household_rate_pct").sort_values("household_rate_pct")
-#             if top.empty:
-#                 st.warning("No valid district records for this selection.")
-#             else:
-#                 fig = px.bar(top, x="household_rate_pct", y="district", orientation="h",
-#                              labels={"household_rate_pct": "Households with someone abroad (%)", "district": "District"})
-#                 fig.update_layout(margin=dict(l=12, r=12, t=18, b=12))
-#                 st.plotly_chart(fig, use_container_width=True)
-#                 st.caption("2021 census household proportion; not the annual migration rate.")
-
-
-
-
 with tab2:
     st.subheader("🗺️ Nepal District Migration Explorer")
-
-    if not DISTRICTS_CSV.exists():
-        st.warning(
-            "District migration dataset not found. "
-            "Run: python scripts/prepare_district_migration.py"
+    if districts is None:
+        st.warning("District comparisons are unavailable until the Gold release passes verification.")
+    else:
+        selected_province = st.selectbox(
+            "Select a province",
+            ["All"] + sorted(
+                districts["province"].unique().tolist()
+            )
         )
 
-    else:
-        import re
-        from collections import Counter
-
-        # =====================================
-        # 1. LOAD AND VALIDATE DATA
-        # =====================================
-
-        districts = pd.read_csv(DISTRICTS_CSV)
-
-        required = {
-            "district",
-            "province",
-            "total_households",
-            "households_with_absentee_abroad",
-        }
-
-        missing = required - set(districts.columns)
-
-        if missing:
-            st.error(f"Missing columns: {sorted(missing)}")
-
+        if selected_province == "All":
+            filtered = districts.copy()
         else:
-            for col in (
-                "total_households",
-                "households_with_absentee_abroad",
-            ):
-                districts[col] = pd.to_numeric(
-                    districts[col],
-                    errors="coerce"
-                )
-
-            districts = districts.dropna(
-                subset=[
-                    "district",
-                    "province",
-                    "total_households",
-                    "households_with_absentee_abroad",
-                ]
-            ).copy()
-
-            districts = districts[
-                (districts["total_households"] > 0)
-                & (districts["households_with_absentee_abroad"] >= 0)
-                & (
-                    districts["households_with_absentee_abroad"]
-                    <= districts["total_households"]
-                )
+            filtered = districts[
+                districts["province"]
+                == selected_province
             ].copy()
 
-            if districts.empty:
-                st.error("No valid district records found.")
+        selected_rate = national_rate if selected_province == "All" else float(
+            provinces.loc[provinces.province == selected_province, "household_rate_pct"].iloc[0]
+        )
 
-            else:
-                # =====================================
-                # 2. CALCULATE MIGRATION INDICATORS
-                # =====================================
+        top_district = filtered.loc[
+            filtered["household_rate_pct"].idxmax()
+        ]
 
-                districts["household_rate_pct"] = (
-                    districts["households_with_absentee_abroad"]
-                    / districts["total_households"]
-                    * 100
+        # =====================================
+        # 4. DASHBOARD KPI CARDS
+        # =====================================
+
+        col1, col2, col3 = st.columns(3)
+
+        col1.metric(
+            "National household rate",
+            f"{national_rate:.2f}%"
+        )
+
+        col2.metric(
+            "Selected area rate",
+            f"{selected_rate:.2f}%"
+        )
+
+        col3.metric(
+            "Highest district rate",
+            f"{top_district['household_rate_pct']:.2f}%",
+            help=top_district["district"]
+        )
+
+        st.caption(
+            f"{top_district['district'].title()} leads the selection at "
+            f"{top_district['household_rate_pct']:.2f}% "
+            f"({top_district['gap_vs_nepal_pp']:+.2f} percentage points vs Nepal)."
+        )
+        st.divider()
+
+        # =====================================
+        # 5. TOP 15 DISTRICT RANKINGS
+        # =====================================
+
+        st.subheader(
+            f"Top {min(15, len(filtered))} districts by household absence rate"
+        )
+
+        top15 = filtered.nlargest(
+            15,
+            "household_rate_pct"
+        ).sort_values("household_rate_pct")
+
+        fig = px.bar(
+            top15,
+            x="household_rate_pct",
+            y="district",
+            orientation="h",
+            color="province",
+            labels={
+                "household_rate_pct":
+                    "Households with someone abroad (%)",
+                "district": "District",
+                "province": "Province"
+            },
+            hover_data=[
+                "total_households",
+                "households_with_absentee_abroad"
+            ],
+            title="Share of households with at least one member abroad"
+        )
+
+        fig.add_vline(
+            x=national_rate,
+            line_dash="dash",
+            line_color="gray",
+            annotation_text="Nepal average"
+        )
+
+        fig.update_layout(
+            height=550,
+            margin=dict(l=12, r=12, t=45, b=12)
+        )
+
+        st.plotly_chart(
+            fig,
+            use_container_width=True
+        )
+
+        st.divider()
+
+        # =====================================
+        # 6. PROVINCE COMPARISON
+        # =====================================
+
+        st.subheader(
+            "Household absence across all provinces"
+        )
+
+        provinces = provinces.sort_values("household_rate_pct")
+
+        fig2 = px.bar(
+            provinces,
+            x="household_rate_pct",
+            y="province",
+            orientation="h",
+            color="household_rate_pct",
+            color_continuous_scale="YlOrRd",
+            labels={
+                "household_rate_pct":
+                    "Households with someone abroad (%)",
+                "province": "Province"
+            },
+            title="2021 Census: Province-level comparison"
+        )
+
+        fig2.update_layout(
+            height=450,
+            coloraxis_showscale=False
+        )
+
+        st.plotly_chart(
+            fig2,
+            use_container_width=True
+        )
+
+        st.divider()
+
+        # =====================================
+        # 7. INTERACTIVE NEPAL DISTRICT MAP
+        # =====================================
+
+        st.subheader(
+            "Interactive Nepal District Migration Map"
+        )
+
+        st.caption(
+            "District colors represent the percentage "
+            "of households with at least one member abroad."
+        )
+
+        geojson = get_geojson()
+
+        # Normalize district names to make
+        # census and GeoJSON names comparable.
+        def normalize_district(name, province=None):
+            key = re.sub(
+                r"[^A-Z0-9]+",
+                " ",
+                str(name).upper()
+            ).strip()
+
+            key = " ".join(key.split())
+
+            aliases = {
+                "CHITAWAN": "CHITWAN",
+                "KAPILBASTU": "KAPILVASTU",
+                "KAVREPALANCHOWK": "KAVREPALANCHOK",
+                "KABHREPALANCHOK": "KAVREPALANCHOK",
+                "KABHREPALANCHOWK": "KAVREPALANCHOK",
+                "KAVRE": "KAVREPALANCHOK",
+                "TERHATHUM": "TEHRATHUM",
+
+                "NAWALPARASI BARDAGHAT SUSTA EAST":
+                    "NAWALPARASI EAST",
+                "NAWALPARASI BARDAGHAT SUSTA WEST":
+                    "NAWALPARASI WEST",
+                "NAWALPUR": "NAWALPARASI EAST",
+                "PARASI": "NAWALPARASI WEST",
+
+                "EAST RUKUM": "RUKUM EAST",
+                "WEST RUKUM": "RUKUM WEST",
+                "EASTERN RUKUM": "RUKUM EAST",
+                "WESTERN RUKUM": "RUKUM WEST"
+            }
+
+            p = str(province).strip().upper()
+
+            # Handle abbreviated Rukum names
+            if key == "RUKUM":
+                if p in (
+                    "5", "LUMBINI", "LUMBINI PROVINCE"
+                ):
+                    return "RUKUM EAST"
+
+                if p in (
+                    "6", "KARNALI", "KARNALI PROVINCE"
+                ):
+                    return "RUKUM WEST"
+
+            # Handle abbreviated Nawalparasi names
+            if key == "NAWALPARASI":
+                if p in (
+                    "4", "GANDAKI", "GANDAKI PROVINCE"
+                ):
+                    return "NAWALPARASI EAST"
+
+                if p in (
+                    "5", "LUMBINI", "LUMBINI PROVINCE"
+                ):
+                    return "NAWALPARASI WEST"
+
+            return aliases.get(key, key)
+
+        # =====================================
+        # 8. PREPARE GEOJSON JOIN KEYS
+        # =====================================
+
+        for feature in geojson["features"]:
+            props = feature["properties"]
+
+            province = (
+                props.get("province_code")
+                or props.get("PROVINCE")
+                or props.get("province_name_en")
+                or props.get("PROVINCE_NAME")
+                or props.get("province")
+            )
+
+            props["join_key"] = normalize_district(
+                props.get("DISTRICT", ""),
+                province
+            )
+
+        geo_keys = [
+            f["properties"]["join_key"]
+            for f in geojson["features"]
+        ]
+
+        all_map_df = districts.rename(columns={"map_key": "join_key"})
+        map_df = filtered.rename(columns={"map_key": "join_key"})
+
+        # =====================================
+        # 9. VALIDATE ALL DISTRICT MATCHES
+        # =====================================
+
+        census_keys = all_map_df[
+            "join_key"
+        ].tolist()
+
+        unmatched = sorted(
+            set(census_keys) - set(geo_keys)
+        )
+
+        extra_geo = sorted(
+            set(geo_keys) - set(census_keys)
+        )
+
+        duplicate_geo = [
+            name
+            for name, count in Counter(
+                geo_keys
+            ).items()
+            if count > 1
+        ]
+
+        duplicate_census = [
+            name
+            for name, count in Counter(
+                census_keys
+            ).items()
+            if count > 1
+        ]
+
+        map_valid = (
+            len(all_map_df) == 77
+            and len(geojson["features"]) == 77
+            and not unmatched
+            and not extra_geo
+            and not duplicate_geo
+            and not duplicate_census
+            and "" not in geo_keys
+        )
+
+        if not map_valid:
+            st.error(
+                "District map matching needs correction."
+            )
+
+            if unmatched:
+                st.warning(
+                    "Unmatched census districts: "
+                    + ", ".join(unmatched)
                 )
 
-                national_rate = (
-                    districts[
-                        "households_with_absentee_abroad"
-                    ].sum()
-                    / districts["total_households"].sum()
-                    * 100
+            if duplicate_geo:
+                st.warning(
+                    "Duplicate GeoJSON keys: "
+                    + ", ".join(duplicate_geo)
                 )
 
-                # Aggregate counts first, then calculate
-                # the weighted province-level proportions.
-                provinces = districts.groupby(
-                    "province",
-                    as_index=False
-                ).agg(
-                    total_households=(
-                        "total_households", "sum"
-                    ),
-                    abroad_households=(
-                        "households_with_absentee_abroad",
-                        "sum"
-                    )
+            if duplicate_census:
+                st.warning(
+                    "Duplicate census keys: "
+                    + ", ".join(duplicate_census)
                 )
 
-                provinces["rate"] = (
-                    provinces["abroad_households"]
-                    / provinces["total_households"]
-                    * 100
-                )
-
-                # =====================================
-                # 3. PROVINCE FILTER
-                # =====================================
-
-                selected_province = st.selectbox(
-                    "Select a province",
-                    ["All"] + sorted(
-                        districts["province"].unique().tolist()
-                    )
-                )
-
-                if selected_province == "All":
-                    filtered = districts.copy()
-                else:
-                    filtered = districts[
-                        districts["province"]
-                        == selected_province
-                    ].copy()
-
-                selected_rate = (
-                    filtered[
-                        "households_with_absentee_abroad"
-                    ].sum()
-                    / filtered["total_households"].sum()
-                    * 100
-                )
-
-                top_district = filtered.loc[
-                    filtered["household_rate_pct"].idxmax()
-                ]
-
-                # =====================================
-                # 4. DASHBOARD KPI CARDS
-                # =====================================
-
-                col1, col2, col3 = st.columns(3)
-
-                col1.metric(
-                    "National household rate",
-                    f"{national_rate:.2f}%"
-                )
-
-                col2.metric(
-                    "Selected area rate",
-                    f"{selected_rate:.2f}%"
-                )
-
-                col3.metric(
-                    "Highest district rate",
-                    f"{top_district['household_rate_pct']:.2f}%",
-                    help=top_district["district"]
-                )
-
-                st.divider()
-
-                # =====================================
-                # 5. TOP 15 DISTRICT RANKINGS
-                # =====================================
-
-                st.subheader(
-                    "Top 15 Districts by Households with Members Abroad"
-                )
-
-                top15 = filtered.nlargest(
-                    15,
-                    "household_rate_pct"
-                ).sort_values("household_rate_pct")
-
-                fig = px.bar(
-                    top15,
-                    x="household_rate_pct",
-                    y="district",
-                    orientation="h",
-                    color="province",
-                    labels={
-                        "household_rate_pct":
-                            "Households with someone abroad (%)",
-                        "district": "District",
-                        "province": "Province"
-                    },
-                    hover_data=[
-                        "total_households",
-                        "households_with_absentee_abroad"
-                    ],
-                    title="District-level household migration proportions"
-                )
-
-                fig.add_vline(
-                    x=national_rate,
-                    line_dash="dash",
-                    line_color="gray",
-                    annotation_text="Nepal average"
-                )
-
-                fig.update_layout(
-                    height=550,
-                    margin=dict(l=12, r=12, t=45, b=12)
-                )
-
-                st.plotly_chart(
-                    fig,
-                    use_container_width=True
-                )
-
-                st.divider()
-
-                # =====================================
-                # 6. PROVINCE COMPARISON
-                # =====================================
-
-                st.subheader(
-                    "Household Migration Comparison Across Provinces"
-                )
-
-                provinces = provinces.sort_values("rate")
-
-                fig2 = px.bar(
-                    provinces,
-                    x="rate",
-                    y="province",
-                    orientation="h",
-                    color="rate",
-                    color_continuous_scale="YlOrRd",
-                    labels={
-                        "rate":
-                            "Households with someone abroad (%)",
-                        "province": "Province"
-                    },
-                    title="2021 Census: Province-level comparison"
-                )
-
-                fig2.update_layout(
-                    height=450,
-                    coloraxis_showscale=False
-                )
-
-                st.plotly_chart(
-                    fig2,
-                    use_container_width=True
-                )
-
-                st.divider()
-
-                # =====================================
-                # 7. INTERACTIVE NEPAL DISTRICT MAP
-                # =====================================
-
-                st.subheader(
-                    "Interactive Nepal District Migration Map"
-                )
-
-                st.caption(
-                    "District colors represent the percentage "
-                    "of households with at least one member abroad."
-                )
-
-                geojson = get_geojson()
-
-                # Normalize district names to make
-                # census and GeoJSON names comparable.
-                def normalize_district(name, province=None):
-                    key = re.sub(
-                        r"[^A-Z0-9]+",
-                        " ",
-                        str(name).upper()
-                    ).strip()
-
-                    key = " ".join(key.split())
-
-                    aliases = {
-                        "CHITAWAN": "CHITWAN",
-                        "KAPILBASTU": "KAPILVASTU",
-                        "KAVREPALANCHOWK": "KAVREPALANCHOK",
-                        "KABHREPALANCHOK": "KAVREPALANCHOK",
-                        "KABHREPALANCHOWK": "KAVREPALANCHOK",
-                        "KAVRE": "KAVREPALANCHOK",
-                        "TERHATHUM": "TEHRATHUM",
-
-                        "NAWALPARASI BARDAGHAT SUSTA EAST":
-                            "NAWALPARASI EAST",
-                        "NAWALPARASI BARDAGHAT SUSTA WEST":
-                            "NAWALPARASI WEST",
-                        "NAWALPUR": "NAWALPARASI EAST",
-                        "PARASI": "NAWALPARASI WEST",
-
-                        "EAST RUKUM": "RUKUM EAST",
-                        "WEST RUKUM": "RUKUM WEST",
-                        "EASTERN RUKUM": "RUKUM EAST",
-                        "WESTERN RUKUM": "RUKUM WEST"
-                    }
-
-                    p = str(province).strip().upper()
-
-                    # Handle abbreviated Rukum names
-                    if key == "RUKUM":
-                        if p in (
-                            "5", "LUMBINI", "LUMBINI PROVINCE"
-                        ):
-                            return "RUKUM EAST"
-
-                        if p in (
-                            "6", "KARNALI", "KARNALI PROVINCE"
-                        ):
-                            return "RUKUM WEST"
-
-                    # Handle abbreviated Nawalparasi names
-                    if key == "NAWALPARASI":
-                        if p in (
-                            "4", "GANDAKI", "GANDAKI PROVINCE"
-                        ):
-                            return "NAWALPARASI EAST"
-
-                        if p in (
-                            "5", "LUMBINI", "LUMBINI PROVINCE"
-                        ):
-                            return "NAWALPARASI WEST"
-
-                    return aliases.get(key, key)
-
-                # =====================================
-                # 8. PREPARE GEOJSON JOIN KEYS
-                # =====================================
-
+            with st.expander(
+                "View GeoJSON district names"
+            ):
                 for feature in geojson["features"]:
                     props = feature["properties"]
-
-                    province = (
-                        props.get("province_code")
-                        or props.get("PROVINCE")
-                        or props.get("province_name_en")
-                        or props.get("PROVINCE_NAME")
-                        or props.get("province")
+                    st.write(
+                        props.get("DISTRICT"),
+                        "→",
+                        props.get("join_key")
                     )
 
-                    props["join_key"] = normalize_district(
-                        props.get("DISTRICT", ""),
-                        province
+                if extra_geo:
+                    st.write(
+                        "Unmatched GeoJSON keys:",
+                        extra_geo
                     )
 
-                geo_keys = [
-                    f["properties"]["join_key"]
-                    for f in geojson["features"]
-                ]
+        else:
+            st.caption(
+                f"Showing {len(map_df)} districts "
+                f"for {selected_province}."
+            )
 
-                # Prepare census matching keys
-                all_map_df = districts.copy()
+            # =====================================
+            # 10. DRAW INTERACTIVE CHOROPLETH MAP
+            # =====================================
 
-                all_map_df["join_key"] = all_map_df.apply(
-                    lambda row: normalize_district(
-                        row["district"],
-                        row["province"]
-                    ),
-                    axis=1
-                )
-
-                # Apply the selected province filter
-                map_df = all_map_df.loc[
-                    all_map_df.index.isin(filtered.index)
-                ].copy()
-
-                # =====================================
-                # 9. VALIDATE ALL DISTRICT MATCHES
-                # =====================================
-
-                census_keys = all_map_df[
-                    "join_key"
-                ].tolist()
-
-                unmatched = sorted(
-                    set(census_keys) - set(geo_keys)
-                )
-
-                extra_geo = sorted(
-                    set(geo_keys) - set(census_keys)
-                )
-
-                duplicate_geo = [
-                    name
-                    for name, count in Counter(
-                        geo_keys
-                    ).items()
-                    if count > 1
-                ]
-
-                duplicate_census = [
-                    name
-                    for name, count in Counter(
-                        census_keys
-                    ).items()
-                    if count > 1
-                ]
-
-                st.write(
-                    "Total census districts:",
-                    len(all_map_df)
-                )
-
-                st.write(
-                    "Total GeoJSON features:",
-                    len(geojson["features"])
-                )
-
-                st.write(
-                    "Unique map district keys:",
-                    len(set(geo_keys))
-                )
-
-                map_valid = (
-                    len(all_map_df) == 77
-                    and len(geojson["features"]) == 77
-                    and not unmatched
-                    and not extra_geo
-                    and not duplicate_geo
-                    and not duplicate_census
-                    and "" not in geo_keys
-                )
-
-                if not map_valid:
-                    st.error(
-                        "District map matching needs correction."
+            fig_map = px.choropleth_map(
+                map_df,
+                geojson=geojson,
+                locations="join_key",
+                featureidkey="properties.join_key",
+                color="household_rate_pct",
+                hover_name="district",
+                hover_data={
+                    "province": True,
+                    "join_key": False,
+                    "province_rank": True,
+                    "gap_vs_nepal_pp": ":.2f",
+                    "total_households": True,
+                    "households_with_absentee_abroad": True,
+                    "household_rate_pct": ":.2f"
+                },
+                color_continuous_scale="YlOrRd",
+                range_color=(
+                    0,
+                    max(
+                        45,
+                        districts[
+                            "household_rate_pct"
+                        ].max()
                     )
+                ),
+                center={
+                    "lat": 28.4,
+                    "lon": 84.1
+                },
+                zoom=5.5,
+                map_style="carto-positron",
+                opacity=0.85,
+                labels={
+                    "household_rate_pct":
+                        "Households with member abroad (%)",
+                    "total_households":
+                        "Total households",
+                    "province_rank": "Rank in province",
+                    "gap_vs_nepal_pp": "Gap vs Nepal (pp)",
+                    "households_with_absentee_abroad":
+                        "Households with member abroad"
+                },
+                title="Nepal Migration by District (2021)"
+            )
 
-                    if unmatched:
-                        st.warning(
-                            "Unmatched census districts: "
-                            + ", ".join(unmatched)
-                        )
-
-                    if duplicate_geo:
-                        st.warning(
-                            "Duplicate GeoJSON keys: "
-                            + ", ".join(duplicate_geo)
-                        )
-
-                    if duplicate_census:
-                        st.warning(
-                            "Duplicate census keys: "
-                            + ", ".join(duplicate_census)
-                        )
-
-                    with st.expander(
-                        "View GeoJSON district names"
-                    ):
-                        for feature in geojson["features"]:
-                            props = feature["properties"]
-                            st.write(
-                                props.get("DISTRICT"),
-                                "→",
-                                props.get("join_key")
-                            )
-
-                        if extra_geo:
-                            st.write(
-                                "Unmatched GeoJSON keys:",
-                                extra_geo
-                            )
-
-                else:
-                    st.success(
-                        "Successfully matched all 77 districts!"
-                    )
-
-                    st.caption(
-                        f"Showing {len(map_df)} districts "
-                        f"for {selected_province}."
-                    )
-
-                    # =====================================
-                    # 10. DRAW INTERACTIVE CHOROPLETH MAP
-                    # =====================================
-
-                    fig_map = px.choropleth_map(
-                        map_df,
-                        geojson=geojson,
-                        locations="join_key",
-                        featureidkey="properties.join_key",
-                        color="household_rate_pct",
-                        hover_name="district",
-                        hover_data={
-                            "province": True,
-                            "join_key": False,
-                            "total_households": True,
-                            "households_with_absentee_abroad": True,
-                            "household_rate_pct": ":.2f"
-                        },
-                        color_continuous_scale="YlOrRd",
-                        range_color=(
-                            0,
-                            max(
-                                45,
-                                districts[
-                                    "household_rate_pct"
-                                ].max()
-                            )
-                        ),
-                        center={
-                            "lat": 28.4,
-                            "lon": 84.1
-                        },
-                        zoom=5.5,
-                        map_style="carto-positron",
-                        opacity=0.85,
-                        labels={
-                            "household_rate_pct":
-                                "Households with member abroad (%)",
-                            "total_households":
-                                "Total households",
-                            "households_with_absentee_abroad":
-                                "Households with member abroad"
-                        },
-                        title="Nepal Migration by District (2021)"
-                    )
-
-                    fig_map.update_layout(
-                        height=650,
-                        margin=dict(
-                            l=0,
-                            r=0,
-                            t=45,
-                            b=0
-                        )
-                    )
-
-                    st.plotly_chart(
-                        fig_map,
-                        use_container_width=True
-                    )
-
-                st.divider()
-
-                # =====================================
-                # 11. DOWNLOAD DATASET
-                # =====================================
-
-                st.subheader("Download District Data")
-
-                st.download_button(
-                    label="Download District Migration CSV",
-                    data=filtered.to_csv(index=False),
-                    file_name="nepal_district_migration_2021.csv",
-                    mime="text/csv"
+            fig_map.update_layout(
+                height=650,
+                margin=dict(
+                    l=0,
+                    r=0,
+                    t=45,
+                    b=0
                 )
+            )
 
-                st.caption(
-                    "Source: Nepal National Statistics Office, "
-                    "National Population and Housing Census 2021. "
-                    "The indicator measures the percentage of "
-                    "households with at least one absentee abroad, "
-                    "not an annual migration rate."
-                )
+            st.plotly_chart(
+                fig_map,
+                use_container_width=True
+            )
 
+        st.divider()
+
+        # =====================================
+        # 11. DOWNLOAD DATASET
+        # =====================================
+
+        st.subheader("District comparisons")
+        st.caption("Rank 1 is the highest rate in each province. The gap is measured in percentage points from Nepal’s household rate.")
+        ordered = filtered.sort_values("household_rate_pct", ascending=False)
+        table = ordered[["district", "province", "household_rate_pct", "province_rank", "gap_vs_nepal_pp"]].copy()
+        table.columns = ["District", "Province", "Household rate (%)", "Province rank", "Gap vs Nepal (pp)"]
+        st.dataframe(table, hide_index=True, use_container_width=True, column_config={
+            "Household rate (%)": st.column_config.NumberColumn(format="%.2f"),
+            "Gap vs Nepal (pp)": st.column_config.NumberColumn(format="%.2f"),
+        })
+        original_columns = ["district", "province", "total_households", "households_with_absentee_abroad",
+                            "people_abroad", "male_abroad", "female_abroad", "household_rate_pct"]
+        st.download_button("Download District Migration CSV", ordered[original_columns].to_csv(index=False),
+                           "nepal_district_migration_2021.csv", "text/csv")
+        st.download_button("Download selected districts with ranks and gaps", ordered.to_csv(index=False),
+                           "district_analysis_2021.csv", "text/csv")
+        st.download_button("Download all provinces", provinces.to_csv(index=False),
+                           "province_absence_2021.csv", "text/csv")
+
+        st.caption(
+            "Source: Nepal National Statistics Office, "
+            "National Population and Housing Census 2021. "
+            "The indicator measures the percentage of "
+            "households with at least one absentee abroad, "
+            "not an annual migration rate."
+        )
+
+
+with context_tab:
+    if districts is None:
+        st.warning("District profiles require a verified census release.")
+    else:
+        render_context(districts)
 
 with tab3:
+    if districts is not None:
+        st.subheader("Census data version")
+        origin = "Local Gold build" if local else "Bundled Gold snapshot"
+        st.caption(f"{origin} · 77 districts · 7 provinces · Release {release_id[:12]}")
+        st.markdown("Province and national rates use total reporting households divided by all households in the area. District ranks use unrounded rates and preserve ties.")
+        with st.expander("Individual census tables and definitions"):
+            st.write("01 covers population by sex, 04 covers age bands, 17 covers literacy and 18 covers educational attainment. The two tables numbered 17 belong to different census series.")
+            for key, source in manifest["individual_sources"].items():
+                st.markdown(f"[{key} · {source['filename']}]({source['url']})")
+        with st.expander("View census source and file fingerprints"):
+            st.json(manifest)
     st.markdown("""
     **Official sources**
     - [Nepal National Statistics Office census tables](https://censusresults.nsonepal.gov.np/downloads/census-dataset)

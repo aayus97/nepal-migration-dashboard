@@ -1,0 +1,11 @@
+nepal_gold:
+  target: local
+  outputs:
+    local:
+      type: duckdb
+      path: "{{ env_var('NEPAL_GOLD_DB', 'target/preview.duckdb') }}"
+      threads: 2
+      attach:
+        - path: "{{ env_var('NEPAL_SILVER_DB', '../data/silver/nepal_2021.duckdb') }}"
+          alias: silver
+          read_only: true

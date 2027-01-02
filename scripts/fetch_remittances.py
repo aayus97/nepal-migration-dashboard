@@ -1,4 +1,4 @@
-# """Download Nepal's annual remittances (% of GDP) from the World Bank API."""
+"""Download Nepal's annual remittances (% of GDP) from the World Bank API."""
 
 from pathlib import Path
 
@@ -46,9 +46,7 @@ def main():
         response.raise_for_status()
 
     except requests.RequestException as error:
-        print("World Bank API is currently unavailable.")
-        print("Details:", error)
-        return
+        raise SystemExit("World Bank API is currently unavailable.") from error
 
     finally:
         session.close()
@@ -58,8 +56,7 @@ def main():
     if not isinstance(payload, list) or not (
         len(payload) > 1 and isinstance(payload[1], list)
     ):
-        print("Unexpected API response format.")
-        return
+        raise SystemExit("Unexpected API response format.")
 
     records = [
         {
@@ -72,10 +69,14 @@ def main():
     ]
 
     if not records:
-        print("No data returned.")
-        return
+        raise SystemExit("No data returned.")
 
     df = pd.DataFrame(records).sort_values("year")
+
+    years = df["year"]
+    if (years.duplicated().any() or set(range(1993, 2026)) - set(years)
+            or not df["remittances_pct_gdp"].between(0, 100).all()):
+        raise SystemExit("Series failed coverage, uniqueness or range checks. Existing CSV preserved.")
 
     OUTPUT.parent.mkdir(parents=True, exist_ok=True)
     df.to_csv(OUTPUT, index=False)

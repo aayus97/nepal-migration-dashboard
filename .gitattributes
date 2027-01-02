@@ -1,0 +1,8 @@
+# Fingerprints refer to exact source and dashboard bytes, including newlines.
+data/raw/*.csv -text -diff
+data/processed/*.csv -text
+data/dashboard_gold/* -text
+*.py text eol=lf
+*.sql text eol=lf
+*.yml text eol=lf
+Makefile text eol=lf

@@ -7,3 +7,28 @@ __pycache__/
 .streamlit/secrets.toml
 .DS_Store
 .redesign_backups/
+
+# Generated validation reports and local source snapshots
+data/quality_reports/baseline_validation.json
+data/bronze/
+
+# Rebuildable local DuckDB warehouse
+data/silver/nepal_2021.duckdb*
+
+# dbt development environment, build files and generated releases
+.venv-dbt/
+dbt/target/
+dbt/logs/
+dbt/dbt_packages/
+dbt/.user.yml
+data/gold/
+
+# Local tools, logs and reproducible report outputs
+/logs/
+/research/results/
+/research/*_results/
+.env.*
+!.env.example
+.pytest_cache/
+.coverage
+/data/raw/Indv*.csv
